@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: gallery_db
+      POSTGRES_USER: gallery_user
+      POSTGRES_PASSWORD: gallery_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gallery_user -d gallery_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  seq:
+    image: datalust/seq:latest
+    ports:
+      - "5341:80"
+    environment:
+      ACCEPT_EULA: "Y"
+      SEQ_FIRSTRUN_ADMINPASSWORD: "Admin123!"
+    volumes:
+      - seq_data:/data
+
+  backend:
+    build: ./backend
+    ports:
+      - "8010:8000"
+    environment:
+      SECRET_KEY: secretkey
+      DATABASE_URL: postgresql+psycopg2://gallery_user:gallery_password@postgres:5432/gallery_db
+      UPLOAD_DIR: /uploads
+      SEQ_URL: http://seq:5341
+    volumes:
+      - uploads_data:/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seq:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  uploads_data:
+  seq_data:
